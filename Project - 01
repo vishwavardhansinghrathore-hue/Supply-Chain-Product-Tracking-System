@@ -1,0 +1,223 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_CHECKPOINTS 10
+#define MAX_PRODUCTS 100
+
+// Structure for a checkpoint
+typedef struct {
+    char location[50];
+    int timestamp; // represented as an integer hour/day
+    char status[50];
+} Checkpoint;
+
+// Structure for a product shipment
+typedef struct {
+    int trackingID;
+    Checkpoint checkpoints[MAX_CHECKPOINTS];
+    int cpCount;
+} Product;
+
+// Function prototypes using pointers
+void addCheckpoint(Product *p, const char *loc, int time, const char *stat);
+void viewHistory(const Product *p);
+void verifyChainAndDetectAnomalies(const Product *p);
+void saveLogToFile(const Product *p, const char *filename);
+
+int main() {
+    Product products[MAX_PRODUCTS];
+    int productCount = 0;
+    int choice, id, time, found, i;
+    char loc[50], stat[50];
+
+    do {
+        printf("\n--- Logistics Product Tracking System ---\n");
+        printf("1. Add Checkpoint for Product\n");
+        printf("2. View Shipment History\n");
+        printf("3. Verify Chain Integrity & Detect Anomalies\n");
+        printf("4. Save Logs to File\n");
+        printf("5. Exit\n");
+        printf("Enter your choice: ");
+        if (scanf("%d", &choice) != 1) break;
+
+        switch (choice) {
+            case 1:
+                printf("Enter Tracking ID: ");
+                scanf("%d", &id);
+                
+                // Check if product already exists
+                found = -1;
+                for (i = 0; i < productCount; i++) {
+                    if (products[i].trackingID == id) {
+                        found = i;
+                        break;
+                    }
+                }
+
+                // If not found, create new product entry
+                if (found == -1) {
+                    if (productCount >= MAX_PRODUCTS) {
+                        printf("Maximum products reached!\n");
+                        break;
+                    }
+                    products[productCount].trackingID = id;
+                    products[productCount].cpCount = 0;
+                    found = productCount;
+                    productCount++;
+                }
+
+                if (products[found].cpCount >= MAX_CHECKPOINTS) {
+                    printf("Maximum checkpoints reached for this product!\n");
+                    break;
+                }
+
+                printf("Enter Location: ");
+                scanf("%s", loc);
+                printf("Enter Timestamp (e.g., hour/day integer): ");
+                scanf("%d", &time);
+                printf("Enter Status (e.g., Dispatched/InTransit/Delivered): ");
+                scanf("%s", stat);
+
+                addCheckpoint(&products[found], loc, time, stat);
+                printf("Checkpoint added successfully!\n");
+                break;
+
+            case 2:
+                printf("Enter Tracking ID to view history: ");
+                scanf("%d", &id);
+                found = -1;
+                for (i = 0; i < productCount; i++) {
+                    if (products[i].trackingID == id) {
+                        found = i;
+                        break;
+                    }
+                }
+                if (found != -1) {
+                    viewHistory(&products[found]);
+                } else {
+                    printf("Product not found!\n");
+                }
+                break;
+
+            case 3:
+                printf("Enter Tracking ID to verify integrity: ");
+                scanf("%d", &id);
+                found = -1;
+                for (i = 0; i < productCount; i++) {
+                    if (products[i].trackingID == id) {
+                        found = i;
+                        break;
+                    }
+                }
+                if (found != -1) {
+                    verifyChainAndDetectAnomalies(&products[found]);
+                } else {
+                    printf("Product not found!\n");
+                }
+                break;
+
+            case 4:
+                printf("Enter Tracking ID to save logs: ");
+                scanf("%d", &id);
+                found = -1;
+                for (i = 0; i < productCount; i++) {
+                    if (products[i].trackingID == id) {
+                        found = i;
+                        break;
+                    }
+                }
+                if (found != -1) {
+                    char filename[50];
+                    sprintf(filename, "log_%d.txt", id);
+                    saveLogToFile(&products[found], filename);
+                } else {
+                    printf("Product not found!\n");
+                }
+                break;
+
+            case 5:
+                printf("Exiting system. Goodbye!\n");
+                break;
+
+            default:
+                printf("Invalid choice! Try again.\n");
+        }
+    } while (choice != 5);
+
+    return 0;
+}
+
+// Function to add a checkpoint using pointers
+void addCheckpoint(Product *p, const char *loc, int time, const char *stat) {
+    if (p->cpCount < MAX_CHECKPOINTS) {
+        strcpy(p->checkpoints[p->cpCount].location, loc);
+        p->checkpoints[p->cpCount].timestamp = time;
+        strcpy(p->checkpoints[p->cpCount].status, stat);
+        p->cpCount++;
+    }
+}
+
+// Function to view the history of a product
+void viewHistory(const Product *p) {
+    printf("\n--- Shipment History for Tracking ID: %d ---\n", p->trackingID);
+    if (p->cpCount == 0) {
+        printf("No checkpoints recorded yet.\n");
+        return;
+    }
+    for (int i = 0; i < p->cpCount; i++) {
+        printf("Checkpoint %d:\n", i + 1);
+        printf("  Location  : %s\n", p->checkpoints[i].location);
+        printf("  Timestamp : %d\n", p->checkpoints[i].timestamp);
+        printf("  Status    : %s\n", p->checkpoints[i].status);
+    }
+}
+
+// Function to verify chain integrity and detect anomalies/delays
+void verifyChainAndDetectAnomalies(const Product *p) {
+    printf("\n--- Chain Integrity & Anomaly Report for ID: %d ---\n", p->trackingID);
+    if (p->cpCount < 2) {
+        printf("Insufficient checkpoints to verify chain or detect anomalies.\n");
+        return;
+    }
+
+    int anomalyFound = 0;
+    for (int i = 1; i < p->cpCount; i++) {
+        // Check for timestamp regression (missing updates or out-of-order nodes)
+        if (p->checkpoints[i].timestamp <= p->checkpoints[i - 1].timestamp) {
+            printf("Anomaly Detected: Timestamp regression or duplicate time between Checkpoint %d and %d!\n", i, i + 1);
+            anomalyFound = 1;
+        }
+        // Check for excessive delay between consecutive checkpoints (> 24 units)
+        int timeDiff = p->checkpoints[i].timestamp - p->checkpoints[i - 1].timestamp;
+        if (timeDiff > 24) {
+            printf("Delay Alert: High time gap of %d units between checkpoint %d and %d.\n", timeDiff, i, i + 1);
+            anomalyFound = 1;
+        }
+    }
+
+    if (!anomalyFound) {
+        printf("Chain Integrity Verified: No anomalies or excessive delays detected.\n");
+    }
+}
+
+// Function to save tracking logs using file handling
+void saveLogToFile(const Product *p, const char *filename) {
+    FILE *file = fopen(filename, "w");
+    if (file == NULL) {
+        printf("Error opening file for writing!\n");
+        return;
+    }
+
+    fprintf(file, "Tracking ID: %d\n", p->trackingID);
+    fprintf(file, "Total Checkpoints: %d\n\n", p->cpCount);
+    for (int i = 0; i < p->cpCount; i++) {
+        fprintf(file, "Checkpoint %d:\n", i + 1);
+        fprintf(file, "  Location: %s\n", p->checkpoints[i].location);
+        fprintf(file, "  Timestamp: %d\n", p->checkpoints[i].timestamp);
+        fprintf(file, "  Status: %s\n", p->checkpoints[i].status);
+    }
+
+    fclose(file);
+    printf("Tracking logs successfully saved to file: %s\n", filename);
+}
